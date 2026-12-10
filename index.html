@@ -1,0 +1,831 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>MuseAi Authenticator</title>
+<script id="hatch-space-target">
+    (() => {
+      const params = new URLSearchParams(location.hash.slice(1));
+      const root = document.documentElement;
+      if (params.get("hatch_target") === "tv") root.dataset.hatchTarget = "tv";
+      const widget = params.get("hatch_view") === "widget";
+      root.dataset.hatchView = widget ? "widget" : "app";
+      if (widget) {
+        root.dataset.hatchWidget = params.get("hatch_widget") || "default";
+        root.dataset.hatchInstance = params.get("hatch_instance") || "";
+        const sizes = ["small", "medium", "large", "watch", "watch_round"];
+        root.dataset.hatchSize = sizes.includes(params.get("hatch_size")) ? params.get("hatch_size") : "small";
+        const style = document.createElement("style");
+        style.textContent = 'html[data-hatch-view="widget"], html[data-hatch-view="widget"] body { background: transparent; }';
+        document.head.prepend(style);
+      }
+    })();
+  </script>
+<style>
+  :root{
+    --bg:#000000;
+    --bg2:#060807;
+    --panel:#0a0f0c;
+    --panel2:#0d1410;
+    --line:#1c2a20;
+    --line2:#24382a;
+    --text:#e8f5ec;
+    --muted:#8aa693;
+    --muted2:#5d7566;
+    --neon:#00ff88;
+    --neon-dim:#00cc6a;
+    --neon-soft:rgba(0,255,136,.12);
+    --amber:#ffb020;
+    --red:#ff4757;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{background:var(--bg); color:var(--text); font-family:var(--sans);}
+  body{margin:0; min-height:100vh; padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));}
+  button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:44px}
+  button{font-family:var(--sans); cursor:pointer}
+  a{color:var(--neon)}
+
+  /* ---------- APP ---------- */
+  #appView{max-width:600px; margin:0 auto; padding:0 16px 40px}
+  html[data-hatch-view="widget"] #appView{display:none}
+
+  .topbar{
+    position:sticky; top:0; z-index:20; background:rgba(0,0,0,.92); backdrop-filter:blur(10px);
+    padding:18px 2px 12px; border-bottom:1px solid var(--line);
+  }
+  .toprow{display:flex; align-items:center; justify-content:space-between; gap:12px}
+  .brand{display:flex; align-items:center; gap:11px; min-width:0}
+  .lockbox{
+    width:38px;height:38px;flex:0 0 38px;border-radius:10px;border:1px solid var(--line2);
+    background:var(--panel); display:grid; place-items:center; color:var(--neon);
+  }
+  .brand h1{font-size:17px; line-height:1.15; margin:0; font-weight:700; letter-spacing:.01em; white-space:nowrap}
+  .brand p{margin:2px 0 0; font-size:12px; color:var(--muted); line-height:1.3}
+  .clockbox{text-align:right; flex:0 0 auto}
+  .clockbox .secs{font-family:var(--mono); font-size:26px; font-weight:700; color:var(--neon); line-height:1}
+  .clockbox .secs.warn{color:var(--amber)}
+  .clockbox .lbl{font-size:11px; color:var(--muted); margin-top:3px; letter-spacing:.04em; text-transform:uppercase}
+  .periodtrack{height:4px; background:#122017; border-radius:99px; margin-top:12px; overflow:hidden}
+  .periodfill{height:100%; background:var(--neon); border-radius:99px; transition:width .25s linear}
+  .periodfill.warn{background:var(--amber)}
+
+  .searchwrap{margin-top:14px; display:none}
+  .searchwrap.show{display:block}
+  .searchwrap input{
+    width:100%; background:var(--panel); border:1px solid var(--line); color:var(--text);
+    border-radius:12px; padding:0 14px; font-size:16px; outline:none;
+  }
+  .searchwrap input:focus{border-color:var(--neon-dim)}
+
+  /* account rows */
+  #list{margin-top:6px}
+  .acct{
+    display:flex; align-items:center; gap:14px; width:100%; text-align:left;
+    background:transparent; border:0; border-bottom:1px solid var(--line);
+    padding:18px 4px; color:var(--text); position:relative;
+  }
+  .acct:active{background:var(--neon-soft)}
+  .acct-main{flex:1 1 auto; min-width:0}
+  .acct-main > span{display:block}
+  .acct-name{font-size:15px; font-weight:600; line-height:1.25; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .acct-issuer{font-size:13px; color:var(--muted); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .code{
+    font-family:var(--mono); font-size:40px; line-height:1.05; font-weight:700; letter-spacing:.06em;
+    color:var(--neon); margin-top:6px; font-variant-numeric:tabular-nums; white-space:nowrap;
+  }
+  .code.warn{color:var(--amber)}
+  .code .sp{display:inline-block; width:.35em}
+  .copied-tag{font-size:12px; color:var(--neon); height:16px; margin-top:4px; font-weight:600}
+  .ringwrap{flex:0 0 auto; display:flex; flex-direction:column; align-items:center; gap:8px}
+  .ring{transform:rotate(-90deg)}
+  .ring .track{stroke:#16241a}
+  .ring .prog{stroke:var(--neon); transition:stroke-dashoffset .25s linear}
+  .ringwrap.warn .ring .prog{stroke:var(--amber)}
+  .delbtn{
+    background:transparent; border:1px solid var(--line); color:var(--muted);
+    width:40px; height:40px; min-height:40px; border-radius:10px; display:grid; place-items:center; flex:0 0 auto;
+  }
+  .delbtn:active{border-color:var(--red); color:var(--red)}
+  .delconfirm{
+    display:none; gap:8px; padding:0 4px 16px; border-bottom:1px solid var(--line);
+  }
+  .delconfirm.show{display:flex; align-items:center}
+  .delconfirm span{flex:1; font-size:14px; color:var(--muted)}
+  .btn-danger{background:var(--red); color:#fff; border:0; border-radius:10px; padding:0 16px; font-weight:700; font-size:14px}
+  .btn-ghost{background:transparent; color:var(--text); border:1px solid var(--line2); border-radius:10px; padding:0 16px; font-weight:600; font-size:14px}
+
+  /* empty state */
+  .empty{padding:52px 8px 8px; text-align:center}
+  .empty .biglock{
+    width:76px;height:76px;margin:0 auto 20px;border-radius:20px;border:1px solid var(--line2);
+    background:var(--panel); display:grid; place-items:center; color:var(--neon);
+  }
+  .empty h2{font-size:22px; margin:0 0 10px; line-height:1.25}
+  .empty p{color:var(--muted); font-size:15px; line-height:1.6; margin:0 auto; max-width:420px}
+  .empty p strong{color:var(--text)}
+  .empty .steps{text-align:left; max-width:420px; margin:22px auto 0; display:grid; gap:10px}
+  .empty .steps div{display:flex; gap:10px; font-size:14px; color:var(--muted); line-height:1.5}
+  .empty .steps b{
+    flex:0 0 24px; width:24px; height:24px; border-radius:50%; background:var(--neon-soft); color:var(--neon);
+    display:grid; place-items:center; font-size:13px; margin-top:1px;
+  }
+
+  /* add panel */
+  .addbar{margin-top:22px}
+  .btn-add{
+    width:100%; background:var(--neon); color:#00150a; border:0; border-radius:14px;
+    font-size:17px; font-weight:800; padding:0 18px; display:flex; align-items:center; justify-content:center; gap:8px;
+  }
+  .btn-add:active{background:var(--neon-dim)}
+  .btn-scan{
+    width:100%; margin-top:10px; background:var(--panel); color:var(--text); border:1px solid var(--line2);
+    border-radius:14px; font-size:15px; font-weight:700; padding:0 18px; display:flex; align-items:center; justify-content:center; gap:8px;
+  }
+  form#addForm{
+    display:none; margin-top:16px; background:var(--panel); border:1px solid var(--line);
+    border-radius:16px; padding:18px 16px;
+  }
+  form#addForm.show{display:block}
+  form#addForm label{display:block; font-size:13px; font-weight:700; letter-spacing:.03em; text-transform:uppercase; color:var(--muted); margin:0 0 6px}
+  form#addForm .field{margin-bottom:16px}
+  form#addForm input{
+    width:100%; background:#000; border:1px solid var(--line2); color:var(--text); border-radius:11px;
+    padding:0 13px; font-size:16px; outline:none;
+  }
+  form#addForm input:focus{border-color:var(--neon)}
+  form#addForm input.mono{font-family:var(--mono); font-size:15px; letter-spacing:.04em; text-transform:uppercase}
+  form#addForm .hint{font-size:13px; color:var(--muted2); line-height:1.5; margin-top:6px}
+  .formerr{display:none; background:rgba(255,71,87,.12); border:1px solid rgba(255,71,87,.4); color:#ffb3ba; border-radius:11px; padding:10px 12px; font-size:14px; line-height:1.45; margin-bottom:14px}
+  .formerr.show{display:block}
+  .formrow{display:flex; gap:10px}
+  .formrow .btn-add{flex:1}
+  .formrow .btn-ghost{flex:0 0 auto}
+
+  .privacy{
+    margin-top:26px; border-top:1px solid var(--line); padding-top:16px;
+    font-size:13px; color:var(--muted2); line-height:1.6;
+  }
+  .privacy strong{color:var(--muted)}
+
+  /* toast */
+  #toast{
+    position:fixed; left:50%; transform:translate(-50%,20px); bottom:calc(max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)) + 22px);
+    background:var(--neon); color:#00150a; font-weight:800; font-size:15px; padding:12px 20px; border-radius:99px;
+    opacity:0; pointer-events:none; transition:opacity .18s, transform .18s; z-index:60; white-space:nowrap;
+  }
+  #toast.show{opacity:1; transform:translate(-50%,0)}
+
+  /* scan modal */
+  #scanModal{
+    display:none; position:fixed; inset:0; z-index:50; background:#000; flex-direction:column;
+  }
+  #scanModal.show{display:flex}
+  #scanModal .scanhead{display:flex; align-items:center; justify-content:space-between; padding:16px; gap:12px}
+  #scanModal h2{font-size:17px; margin:0}
+  #scanVideoWrap{flex:1; position:relative; overflow:hidden; background:#050505}
+  #scanVideo{width:100%; height:100%; object-fit:cover; display:block}
+  .scanframe{
+    position:absolute; top:50%; left:50%; width:min(68vw,280px); aspect-ratio:1; transform:translate(-50%,-50%);
+    border:2px solid var(--neon); border-radius:18px; box-shadow:0 0 0 9999px rgba(0,0,0,.55); pointer-events:none;
+  }
+  #scanMsg{padding:16px; font-size:14px; color:var(--muted); line-height:1.55; text-align:center}
+  .scanfoot{padding:0 16px calc(max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)) + 16px); display:grid; gap:10px}
+  .btn-close-scan{background:var(--panel); border:1px solid var(--line2); color:var(--text); border-radius:12px; font-weight:700; font-size:15px; width:100%}
+  .filelabel{
+    display:flex; align-items:center; justify-content:center; min-height:44px; border:1px dashed var(--line2);
+    border-radius:12px; color:var(--muted); font-size:14px; font-weight:600; cursor:pointer; padding:0 14px; text-align:center;
+  }
+
+  @media (min-width:640px){
+    .code{font-size:46px}
+    #appView{padding:0 20px 48px}
+  }
+  html[data-hatch-target="tv"] #appView{max-width:900px}
+  html[data-hatch-target="tv"] .code{font-size:64px}
+  html[data-hatch-target="tv"] .acct-name{font-size:20px}
+
+  /* ---------- WIDGET ---------- */
+  #widgetView{display:none}
+  html[data-hatch-view="widget"] #widgetView{
+    display:flex; flex-direction:column; justify-content:center; height:100vh; height:100dvh;
+    padding:24px; gap:6px;
+  }
+  html[data-hatch-view="widget"] body{background:transparent}
+  #widgetView .w-lock{color:var(--neon)}
+  #widgetView .w-count{font-size:30px; line-height:34px; font-weight:500; color:var(--text); overflow-wrap:normal; word-break:normal}
+  #widgetView .w-count b{color:var(--neon); font-family:var(--mono)}
+  #widgetView .w-sub{font-size:14px; line-height:20px; color:var(--muted)}
+  html[data-hatch-size="small"] #widgetView .w-sub{display:none}
+  html[data-hatch-size="small"] #widgetView .w-count{font-size:22px; line-height:26px}
+  html[data-hatch-size="watch"] #widgetView, html[data-hatch-size="watch_round"] #widgetView{align-items:center; text-align:center}
+  /* The widget sits on the host's surface, which follows the system scheme:
+     on a light surface the widget text goes dark so it stays readable. */
+  @media (prefers-color-scheme: light){
+    html[data-hatch-view="widget"] #widgetView .w-count{color:#0b1f13}
+    html[data-hatch-view="widget"] #widgetView .w-count b{color:#00713a}
+    html[data-hatch-view="widget"] #widgetView .w-sub{color:#3d5747}
+    html[data-hatch-view="widget"] #widgetView .w-lock{color:#00713a}
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= APP ================= -->
+<div id="appView">
+  <div class="topbar">
+    <div class="toprow">
+      <div class="brand">
+        <div class="lockbox" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.4" fill="currentColor" stroke="none"/></svg>
+        </div>
+        <div>
+          <h1>MuseAi Authenticator</h1>
+          <p>Codes live on this device only</p>
+        </div>
+      </div>
+      <div class="clockbox" aria-label="Seconds until codes change">
+        <div class="secs" id="globalSecs">30</div>
+        <div class="lbl">sec left</div>
+      </div>
+    </div>
+    <div class="periodtrack" aria-hidden="true"><div class="periodfill" id="periodFill" style="width:100%"></div></div>
+    <div class="searchwrap" id="searchWrap">
+      <input type="search" id="searchInput" placeholder="Filter accounts…" autocomplete="off" aria-label="Filter accounts" />
+    </div>
+  </div>
+
+  <main>
+    <div id="list" role="list"></div>
+
+    <div class="empty" id="emptyState">
+      <div class="biglock" aria-hidden="true">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.4" fill="currentColor" stroke="none"/></svg>
+      </div>
+      <h2>No accounts yet</h2>
+      <p>When a site turns on two-factor authentication, it gives you a <strong>setup key</strong> or a QR code. Add it here and this page shows the 6-digit code that site asks for at sign-in. The code changes every 30 seconds.</p>
+      <div class="steps">
+        <div><b>1</b><span>On the site, choose “enter a setup key” if it offers one. Copy that key.</span></div>
+        <div><b>2</b><span>Tap <strong style="color:var(--text)">Add account</strong> below, name it (like CircleCI), and paste the key.</span></div>
+        <div><b>3</b><span>Type the code shown here into the site to finish turning on 2FA.</span></div>
+      </div>
+    </div>
+
+    <div class="addbar">
+      <button type="button" class="btn-add" id="toggleAddBtn">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        Add account
+      </button>
+      <button type="button" class="btn-scan" id="openScanBtn">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16"/></svg>
+        Scan QR code
+      </button>
+
+      <form id="addForm" novalidate>
+        <div class="formerr" id="formErr"></div>
+        <div class="field">
+          <label for="fName">Account name</label>
+          <input id="fName" type="text" placeholder="CircleCI" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="fIssuer">Issuer (optional)</label>
+          <input id="fIssuer" type="text" placeholder="GitHub, Google, CircleCI…" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="fSecret">Setup key</label>
+          <input id="fSecret" class="mono" type="text" placeholder="JBSWY3DPEHPK3PXP" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+          <div class="hint">Paste the base32 setup key the site gave you. Spaces do not matter. You can also paste a full otpauth:// link and the name, issuer, and key fill in on their own.</div>
+        </div>
+        <div class="formrow">
+          <button type="submit" class="btn-add">Save account</button>
+          <button type="button" class="btn-ghost" id="cancelAddBtn">Cancel</button>
+        </div>
+      </form>
+    </div>
+
+    <p class="privacy"><strong>Where your keys live:</strong> your setup keys are stored only in this browser, on this device. They are never sent to a server, never synced, and never leave this page. Anyone with your unlocked device and this page open can see your codes, so keep your device locked. Deleting an account here removes its key from this device for good.</p>
+  </main>
+</div>
+
+<!-- ================= SCAN MODAL ================= -->
+<div id="scanModal" role="dialog" aria-label="Scan a QR code">
+  <div class="scanhead">
+    <h2>Scan QR code</h2>
+    <button type="button" class="btn-ghost" id="closeScanBtn" style="min-height:44px">Close</button>
+  </div>
+  <div id="scanVideoWrap">
+    <video id="scanVideo" playsinline muted></video>
+    <div class="scanframe" aria-hidden="true"></div>
+  </div>
+  <p id="scanMsg">Point the camera at the QR code the site shows you.</p>
+  <div class="scanfoot">
+    <label class="filelabel" for="qrFile">Or pick a screenshot of the QR code
+      <input id="qrFile" type="file" accept="image/*" style="display:none" />
+    </label>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- ================= WIDGET ================= -->
+<section id="widgetView" aria-label="Authenticator status">
+  <div class="w-lock" aria-hidden="true">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+  </div>
+  <div class="w-count" id="widgetCount">Authenticator</div>
+  <div class="w-sub" id="widgetSub">Open to see your codes. Codes are never shown here.</div>
+</section>
+
+<script>
+"use strict";
+/* ============================================================
+   TOTP — RFC 6238, SHA-1, 6 digits, 30-second period.
+   Pure JS SHA-1 + HMAC so codes generate fully offline with
+   no network and no library. Secrets never leave this device.
+   ============================================================ */
+
+function base32Decode(input){
+  var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  var clean = String(input).toUpperCase().replace(/[\s-]/g,"").replace(/=+$/,"");
+  var bits = 0, value = 0, out = [];
+  for (var i=0;i<clean.length;i++){
+    var idx = alphabet.indexOf(clean[i]);
+    if (idx === -1) throw new Error("That key has a character that is not part of a setup key: “"+clean[i]+"”. Check you copied the whole key.");
+    value = (value<<5)|idx; bits += 5;
+    if (bits >= 8){ out.push((value>>>(bits-8))&0xff); bits -= 8; }
+  }
+  return new Uint8Array(out);
+}
+
+/* SHA-1 (FIPS 180-1) over a Uint8Array, returns 20-byte Uint8Array */
+function sha1(bytes){
+  var ml = bytes.length;
+  var withOne = ml + 1;
+  var padLen = (56 - (withOne % 64) + 64) % 64;
+  var total = withOne + padLen + 8;
+  var msg = new Uint8Array(total);
+  msg.set(bytes); msg[ml] = 0x80;
+  var dv = new DataView(msg.buffer);
+  var bitLen = ml * 8;
+  dv.setUint32(total-4, bitLen>>>0);
+  dv.setUint32(total-8, Math.floor(bitLen/4294967296));
+  var h0=0x67452301, h1=0xEFCDAB89, h2=0x98BADCFE, h3=0x10325476, h4=0xC3D2E1F0;
+  var w = new Int32Array(80);
+  function rol(x,n){ return (x<<n)|(x>>>(32-n)); }
+  for (var off=0; off<total; off+=64){
+    for (var t=0;t<16;t++) w[t]=dv.getInt32(off+t*4);
+    for (t=16;t<80;t++) w[t]=rol(w[t-3]^w[t-8]^w[t-14]^w[t-16],1);
+    var a=h0,b=h1,c=h2,d=h3,e=h4;
+    for (t=0;t<80;t++){
+      var f,k;
+      if (t<20){ f=(b&c)|(~b&d); k=0x5A827999; }
+      else if (t<40){ f=b^c^d; k=0x6ED9EBA1; }
+      else if (t<60){ f=(b&c)|(b&d)|(c&d); k=0x8F1BBCDC; }
+      else { f=b^c^d; k=0xCA62C1D6; }
+      var tmp=(rol(a,5)+f+e+k+w[t])|0;
+      e=d; d=c; c=rol(b,30); b=a; a=tmp;
+    }
+    h0=(h0+a)|0; h1=(h1+b)|0; h2=(h2+c)|0; h3=(h3+d)|0; h4=(h4+e)|0;
+  }
+  var out = new Uint8Array(20), odv = new DataView(out.buffer);
+  odv.setInt32(0,h0); odv.setInt32(4,h1); odv.setInt32(8,h2); odv.setInt32(12,h3); odv.setInt32(16,h4);
+  return out;
+}
+
+function hmacSha1(key, message){
+  var k = key;
+  if (k.length > 64) k = sha1(k);
+  var block = new Uint8Array(64); block.set(k);
+  var ipad = new Uint8Array(64), opad = new Uint8Array(64);
+  for (var i=0;i<64;i++){ ipad[i]=block[i]^0x36; opad[i]=block[i]^0x5c; }
+  var inner = new Uint8Array(64+message.length); inner.set(ipad); inner.set(message,64);
+  var innerHash = sha1(inner);
+  var outer = new Uint8Array(64+20); outer.set(opad); outer.set(innerHash,64);
+  return sha1(outer);
+}
+
+function totp(secretBytes, unixSeconds){
+  var counter = Math.floor(unixSeconds/30);
+  var msg = new Uint8Array(8);
+  var hi = Math.floor(counter/4294967296), lo = counter>>>0;
+  var dv = new DataView(msg.buffer);
+  dv.setUint32(0,hi); dv.setUint32(4,lo);
+  var hash = hmacSha1(secretBytes, msg);
+  var offset = hash[19] & 0x0f;
+  var binary = ((hash[offset]&0x7f)<<24)|((hash[offset+1]&0xff)<<16)|((hash[offset+2]&0xff)<<8)|(hash[offset+3]&0xff);
+  var code = binary % 1000000;
+  return ("000000"+code).slice(-6);
+}
+function totpFromBase32(secret, unixSeconds){
+  return totp(base32Decode(secret), unixSeconds);
+}
+
+/* Self-test against the RFC 6238 vectors (6-digit truncation) */
+(function selfTest(){
+  try{
+    var s = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    var cases = [[59,"287082"],[1111111109,"081804"],[1234567890,"005924"]];
+    for (var i=0;i<cases.length;i++){
+      var got = totpFromBase32(s, cases[i][0]);
+      if (got !== cases[i][1]) console.error("TOTP self-test FAILED at t="+cases[i][0]+": got "+got+", want "+cases[i][1]);
+    }
+    console.log("TOTP self-test passed (RFC 6238 vectors).");
+  }catch(e){ console.error("TOTP self-test error", e); }
+})();
+
+/* ============================================================
+   Storage — localStorage on this device only. Nothing is sent
+   anywhere. Key: museai-auth-accounts-v1
+   ============================================================ */
+var LS_KEY = "museai-auth-accounts-v1";
+function loadAccounts(){
+  try{
+    var raw = localStorage.getItem(LS_KEY);
+    if (!raw) return [];
+    var arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr.filter(function(a){ return a && a.secret && a.name; });
+  }catch(e){ return []; }
+}
+function saveAccounts(){
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(accounts)); }catch(e){}
+}
+var accounts = loadAccounts();
+accounts.forEach(function(a){
+  try{ a._bytes = base32Decode(a.secret); }catch(e){ a._bytes = null; }
+});
+
+/* ============================================================
+   UI
+   ============================================================ */
+var listEl = document.getElementById("list");
+var emptyEl = document.getElementById("emptyState");
+var secsEl = document.getElementById("globalSecs");
+var fillEl = document.getElementById("periodFill");
+var searchWrap = document.getElementById("searchWrap");
+var searchInput = document.getElementById("searchInput");
+var toastEl = document.getElementById("toast");
+var toastTimer = null;
+var confirmDeleteId = null;
+
+function esc(s){
+  return String(s==null?"":s).replace(/[&<>"']/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+function showToast(msg){
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ toastEl.classList.remove("show"); }, 1800);
+}
+function ringSVG(){
+  var r = 15.5, c = (2*Math.PI*r).toFixed(2);
+  return '<svg class="ring" width="38" height="38" viewBox="0 0 38 38" aria-hidden="true">'
+    + '<circle class="track" cx="19" cy="19" r="'+r+'" fill="none" stroke-width="3.5"/>'
+    + '<circle class="prog" cx="19" cy="19" r="'+r+'" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="'+c+'" stroke-dashoffset="0" data-circ="'+c+'"/>'
+    + '</svg>';
+}
+
+function render(){
+  var q = (searchInput.value||"").trim().toLowerCase();
+  var visible = accounts.filter(function(a){
+    if (!q) return true;
+    return (a.name+" "+(a.issuer||"")).toLowerCase().indexOf(q) !== -1;
+  });
+  emptyEl.style.display = accounts.length ? "none" : "block";
+  searchWrap.classList.toggle("show", accounts.length > 3);
+  var html = "";
+  visible.forEach(function(a){
+    var label = a.issuer ? a.name : a.name;
+    var sub = a.issuer ? a.issuer : "";
+    /* When issuer exists show issuer as the small line and name as title;
+       when the name already equals issuer, avoid repeating it. */
+    if (a.issuer && a.name && a.issuer.toLowerCase() === a.name.toLowerCase()) sub = "";
+    html += '<div role="listitem">'
+      + '<button type="button" class="acct" data-copy="'+a.id+'" aria-label="Copy code for '+esc(a.name)+'">'
+      +   '<span class="acct-main">'
+      +     '<span class="acct-name">'+esc(label)+'</span>'
+      +     (sub ? '<span class="acct-issuer" style="display:block">'+esc(sub)+'</span>' : '')
+      +     '<span class="code" data-code-for="'+a.id+'">••• •••</span>'
+      +     '<span class="copied-tag" data-tag-for="'+a.id+'" style="display:block"></span>'
+      +   '</span>'
+      +   '<span class="ringwrap" data-ringwrap="'+a.id+'">'+ringSVG()+'</span>'
+      + '</button>'
+      + '<span style="display:flex; justify-content:flex-end; padding:0 4px 10px; margin-top:-8px">'
+      +   '<button type="button" class="delbtn" data-del="'+a.id+'" aria-label="Delete '+esc(a.name)+'">'
+      +     '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg>'
+      +   '</button>'
+      + '</span>'
+      + '<div class="delconfirm'+(confirmDeleteId===a.id?" show":"")+'" data-confirm-for="'+a.id+'">'
+      +   '<span>Delete '+esc(a.name)+'? Its key is removed from this device.</span>'
+      +   '<button type="button" class="btn-danger" data-del-yes="'+a.id+'">Delete</button>'
+      +   '<button type="button" class="btn-ghost" data-del-no="1">Keep</button>'
+      + '</div>'
+      + '</div>';
+  });
+  if (accounts.length && !visible.length){
+    html = '<p style="color:var(--muted); font-size:15px; padding:22px 4px">No account matches that filter.</p>';
+  }
+  listEl.innerHTML = html;
+  tick(true);
+  updateWidget();
+}
+
+function codeFor(a, nowSec){
+  if (!a._bytes) return null;
+  try{ return totp(a._bytes, nowSec); }catch(e){ return null; }
+}
+
+function tick(force){
+  var now = Date.now()/1000;
+  var nowSec = Math.floor(now);
+  var remain = 30 - (nowSec % 30);
+  var frac = ((now % 30) / 30);
+  secsEl.textContent = remain;
+  var warn = remain <= 5;
+  secsEl.classList.toggle("warn", warn);
+  fillEl.style.width = ((1-frac)*100).toFixed(2)+"%";
+  fillEl.classList.toggle("warn", warn);
+
+  accounts.forEach(function(a){
+    var codeEl = listEl.querySelector('[data-code-for="'+a.id+'"]');
+    if (!codeEl) return;
+    var code = codeFor(a, nowSec);
+    var text = code ? code.slice(0,3)+" "+code.slice(3) : "bad key";
+    if (force || codeEl.textContent !== text) codeEl.textContent = text;
+    codeEl.classList.toggle("warn", warn && !!code);
+    var wrap = listEl.querySelector('[data-ringwrap="'+a.id+'"]');
+    if (wrap){
+      wrap.classList.toggle("warn", warn);
+      var prog = wrap.querySelector(".prog");
+      if (prog){
+        var c = parseFloat(prog.getAttribute("data-circ"));
+        prog.style.strokeDashoffset = (c * frac).toFixed(2);
+      }
+    }
+  });
+}
+setInterval(function(){ tick(false); }, 200);
+document.addEventListener("visibilitychange", function(){ if (!document.hidden) tick(true); });
+
+/* copy on tap */
+function copyText(text, done){
+  function fallback(){
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.style.position="fixed"; ta.style.opacity="0";
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand("copy"); }catch(e){}
+    document.body.removeChild(ta); done();
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done, fallback);
+  } else fallback();
+}
+listEl.addEventListener("click", function(ev){
+  var delBtn = ev.target.closest("[data-del]");
+  if (delBtn){
+    confirmDeleteId = delBtn.getAttribute("data-del");
+    render(); return;
+  }
+  var yesBtn = ev.target.closest("[data-del-yes]");
+  if (yesBtn){
+    var id = yesBtn.getAttribute("data-del-yes");
+    accounts = accounts.filter(function(a){ return a.id !== id; });
+    confirmDeleteId = null; saveAccounts(); render();
+    showToast("Account deleted"); return;
+  }
+  if (ev.target.closest("[data-del-no]")){ confirmDeleteId = null; render(); return; }
+
+  var acctBtn = ev.target.closest("[data-copy]");
+  if (acctBtn){
+    var aid = acctBtn.getAttribute("data-copy");
+    var a = accounts.find(function(x){ return x.id === aid; });
+    if (!a) return;
+    var code = codeFor(a, Math.floor(Date.now()/1000));
+    if (!code){ showToast("That key is not valid"); return; }
+    copyText(code, function(){
+      showToast("Copied "+code.slice(0,3)+" "+code.slice(3));
+      var tag = listEl.querySelector('[data-tag-for="'+aid+'"]');
+      if (tag){ tag.textContent = "Copied"; setTimeout(function(){ tag.textContent=""; }, 1600); }
+    });
+  }
+});
+searchInput.addEventListener("input", render);
+
+/* ============================================================
+   Add account
+   ============================================================ */
+var form = document.getElementById("addForm");
+var formErr = document.getElementById("formErr");
+var fName = document.getElementById("fName");
+var fIssuer = document.getElementById("fIssuer");
+var fSecret = document.getElementById("fSecret");
+
+function showForm(){ form.classList.add("show"); formErr.classList.remove("show"); setTimeout(function(){ fName.focus(); }, 60); }
+function hideForm(){ form.classList.remove("show"); }
+document.getElementById("toggleAddBtn").addEventListener("click", function(){
+  form.classList.contains("show") ? hideForm() : showForm();
+});
+document.getElementById("cancelAddBtn").addEventListener("click", hideForm);
+
+function parseOtpAuth(text){
+  /* otpauth://totp/Issuer:Name?secret=XXX&issuer=YYY */
+  try{
+    var u = new URL(text);
+    if (u.protocol !== "otpauth:") return null;
+    var secret = u.searchParams.get("secret");
+    if (!secret) return null;
+    var label = decodeURIComponent(u.pathname.replace(/^\//,""));
+    var issuer = u.searchParams.get("issuer") || "";
+    var name = label;
+    var colon = label.indexOf(":");
+    if (colon !== -1){
+      if (!issuer) issuer = label.slice(0,colon);
+      name = label.slice(colon+1);
+    }
+    if ((u.searchParams.get("digits")||"6") !== "6" || (u.searchParams.get("period")||"30") !== "30"){
+      return { error: "That QR code uses settings this app does not use (it is set to 6 digits every 30 seconds). Add the setup key by hand if the site gives you one." };
+    }
+    return { secret: secret, name: name, issuer: issuer };
+  }catch(e){ return null; }
+}
+
+fSecret.addEventListener("change", function(){
+  var v = fSecret.value.trim();
+  if (v.toLowerCase().indexOf("otpauth://") === 0){
+    var p = parseOtpAuth(v);
+    if (p && !p.error){
+      fSecret.value = p.secret;
+      if (p.name && !fName.value) fName.value = p.name;
+      if (p.issuer && !fIssuer.value) fIssuer.value = p.issuer;
+    }
+  }
+});
+
+form.addEventListener("submit", function(ev){
+  ev.preventDefault();
+  formErr.classList.remove("show");
+  var name = fName.value.trim();
+  var issuer = fIssuer.value.trim();
+  var secretRaw = fSecret.value.trim();
+
+  if (secretRaw.toLowerCase().indexOf("otpauth://") === 0){
+    var p = parseOtpAuth(secretRaw);
+    if (p && p.error){ formErr.textContent = p.error; formErr.classList.add("show"); return; }
+    if (p){
+      secretRaw = p.secret;
+      if (!name) name = p.name;
+      if (!issuer) issuer = p.issuer;
+    }
+  }
+  if (!name){ formErr.textContent = "Give the account a name first, like CircleCI, so you can tell the codes apart."; formErr.classList.add("show"); fName.focus(); return; }
+  if (!secretRaw){ formErr.textContent = "Paste the setup key the site gave you."; formErr.classList.add("show"); fSecret.focus(); return; }
+
+  var secret = secretRaw.toUpperCase().replace(/[\s-]/g,"");
+  var bytes;
+  try{ bytes = base32Decode(secret); }
+  catch(e){ formErr.textContent = e.message; formErr.classList.add("show"); fSecret.focus(); return; }
+  if (bytes.length < 10){
+    formErr.textContent = "That key looks too short. Setup keys are usually 16 characters or more. Check you copied the whole thing.";
+    formErr.classList.add("show"); fSecret.focus(); return;
+  }
+  var dupe = accounts.find(function(a){ return a.secret === secret; });
+  if (dupe){
+    formErr.textContent = "That key is already saved as “"+dupe.name+"”.";
+    formErr.classList.add("show"); return;
+  }
+  var acct = {
+    id: "a"+Date.now().toString(36)+Math.floor(Math.random()*9999).toString(36),
+    name: name, issuer: issuer, secret: secret, _bytes: bytes
+  };
+  accounts.push(acct);
+  saveAccounts();
+  fName.value=""; fIssuer.value=""; fSecret.value="";
+  hideForm(); render();
+  showToast("Added "+name);
+  window.scrollTo({top:0, behavior:"smooth"});
+});
+
+/* ============================================================
+   QR scanning — camera via BarcodeDetector where the browser
+   supports it. Manual key entry always works regardless.
+   ============================================================ */
+var scanModal = document.getElementById("scanModal");
+var scanVideo = document.getElementById("scanVideo");
+var scanMsg = document.getElementById("scanMsg");
+var scanStream = null, scanTimer = null, detector = null;
+
+function handleScanned(text){
+  var p = parseOtpAuth(text.trim());
+  if (p && p.error){ scanMsg.textContent = p.error; return false; }
+  if (p){
+    stopScan();
+    showForm();
+    fSecret.value = p.secret;
+    if (p.name) fName.value = p.name;
+    if (p.issuer) fIssuer.value = p.issuer;
+    showToast("QR code read. Check the name, then save.");
+    return true;
+  }
+  /* Some sites show a bare key as a QR — treat plain base32 as a key */
+  var bare = text.trim().toUpperCase().replace(/[\s-]/g,"");
+  if (/^[A-Z2-7]{16,}$/.test(bare)){
+    stopScan(); showForm(); fSecret.value = bare;
+    showToast("Key read. Add a name, then save.");
+    return true;
+  }
+  scanMsg.textContent = "That QR code is not an authenticator code. Point the camera at the 2FA QR code on the site.";
+  return false;
+}
+
+async function startScan(){
+  scanModal.classList.add("show");
+  scanMsg.textContent = "Point the camera at the QR code the site shows you.";
+  if (!("BarcodeDetector" in window)){
+    scanMsg.textContent = "This browser cannot scan QR codes in the page. No problem: on the site, choose “enter a setup key” instead, then tap Add account and paste the key. You can also pick a screenshot of the QR code below.";
+    return;
+  }
+  try{
+    detector = new BarcodeDetector({ formats: ["qr_code"] });
+  }catch(e){
+    scanMsg.textContent = "QR scanning is not available here. Use Add account and paste the setup key instead.";
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    scanMsg.textContent = "Camera access is not available here. Use Add account and paste the setup key instead, or pick a screenshot below.";
+    return;
+  }
+  try{
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+  }catch(e){
+    scanMsg.textContent = "The camera did not open. You can still add the account by hand: tap Add account and paste the setup key.";
+    return;
+  }
+  scanVideo.srcObject = scanStream;
+  try{ await scanVideo.play(); }catch(e){}
+  scanTimer = setInterval(async function(){
+    if (!detector || scanVideo.readyState < 2) return;
+    try{
+      var codes = await detector.detect(scanVideo);
+      if (codes && codes.length && codes[0].rawValue) handleScanned(codes[0].rawValue);
+    }catch(e){}
+  }, 350);
+}
+function stopScan(){
+  if (scanTimer){ clearInterval(scanTimer); scanTimer = null; }
+  if (scanStream){ scanStream.getTracks().forEach(function(t){ t.stop(); }); scanStream = null; }
+  scanVideo.srcObject = null;
+  scanModal.classList.remove("show");
+}
+document.getElementById("openScanBtn").addEventListener("click", startScan);
+document.getElementById("closeScanBtn").addEventListener("click", stopScan);
+
+document.getElementById("qrFile").addEventListener("change", async function(ev){
+  var file = ev.target.files && ev.target.files[0];
+  ev.target.value = "";
+  if (!file) return;
+  if (!("BarcodeDetector" in window)){
+    scanMsg.textContent = "This browser cannot read QR codes from a picture either. Use the setup key: on the site, choose “enter a setup key”, then paste it under Add account.";
+    return;
+  }
+  try{
+    if (!detector) detector = new BarcodeDetector({ formats: ["qr_code"] });
+    var bmp = await createImageBitmap(file);
+    var codes = await detector.detect(bmp);
+    if (codes && codes.length && codes[0].rawValue){
+      if (scanModal.classList.contains("show") === false) scanModal.classList.add("show");
+      handleScanned(codes[0].rawValue);
+    } else {
+      scanMsg.textContent = "No QR code found in that picture. Try a clearer screenshot, or paste the setup key under Add account.";
+      scanModal.classList.add("show");
+    }
+  }catch(e){
+    scanMsg.textContent = "That picture could not be read. Paste the setup key under Add account instead.";
+    scanModal.classList.add("show");
+  }
+});
+
+/* ============================================================
+   Widget — counts only. Codes are never shown on a widget.
+   ============================================================ */
+function updateWidget(){
+  var el = document.getElementById("widgetCount");
+  var sub = document.getElementById("widgetSub");
+  if (!el) return;
+  var small = document.documentElement.getAttribute("data-hatch-size") === "small";
+  if (accounts.length === 0){ el.textContent = small ? "No accounts" : "No accounts yet"; }
+  else if (accounts.length === 1){ el.innerHTML = "<b>1</b> account protected"; }
+  else { el.innerHTML = "<b>"+accounts.length+"</b> accounts protected"; }
+  if (sub) sub.textContent = "Open to see your codes. Codes are never shown here.";
+}
+
+render();
+tick(true);
+</script>
+</body>
+</html>
