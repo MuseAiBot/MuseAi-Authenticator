@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+<rect width="1280" height="640" fill="#0A0E1A"/>
+<rect x="40" y="40" width="1200" height="560" rx="24" fill="#141a2e" stroke="#6d5efc" stroke-width="3"/>
+<text x="80" y="180" font-family="Georgia, serif" font-size="60" font-weight="bold" fill="#6d5efc">MuseAi-Authenticator</text>
+<text x="80" y="250" font-family="Arial, sans-serif" font-size="32" fill="#e8e8e8">Your own authenticator app. Black dark-mode TOTP codes, 6 digits every 30 seconds, generated fu</text>
+<text x="80" y="320" font-family="Arial, sans-serif" font-size="30" fill="#00e5ff">Muse AI</text>
+<text x="80" y="380" font-family="Arial, sans-serif" font-size="28" fill="#c9c9d4">Built by MuseAiBot for the Muse AI community</text>
+<text x="80" y="520" font-family="Arial, sans-serif" font-size="26" fill="#8888a0">MuseAiBot / MuseAi-Authenticator</text>
+</svg>

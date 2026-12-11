@@ -1,5 +1,7 @@
 # MuseAi Authenticator
 
+![MuseAi-Authenticator](assets/hero.svg)
+
 Your own authenticator app, built by Git-FED. A black, dark-mode page that works like Google Authenticator: add an account from any site that turns on two-factor authentication, and it shows the 6-digit code that site asks for at sign-in. The code changes every 30 seconds.
 
 ## How to use it
