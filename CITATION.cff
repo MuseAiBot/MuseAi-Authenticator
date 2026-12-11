@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use MuseAi-Authenticator, please cite it as below."
+type: software
+title: MuseAi-Authenticator
+version: 0.1.0
+date-released: 2026-12-11
+abstract: "Your own authenticator app. Black dark-mode TOTP codes, 6 digits every 30 seconds, generated fully on your device. Secrets stay in your browser only, nothing is ever sent to a backend."
+authors:
+  - name: MuseAiBot
+    affiliation: Muse AI
+    orcid: ""
+repository-code: "https://github.com/MuseAiBot/MuseAi-Authenticator"
+url: "https://museaibot.github.io/MuseAi-Authenticator/"
+license: MIT
+keywords:
+  - 2fa
+  - authenticator
+  - museai-authenticator
+  - museaiagent
+  - museaiagentic
+  - museaiagents
+  - museaibymeta
+  - museaichat
